@@ -40,7 +40,7 @@ body {
   letter-spacing: 1px;
 }
 .container {
-  max-width: 860px;
+  max-width: 580px;
   margin: 30px auto;
   padding: 0 20px;
 }
@@ -64,7 +64,9 @@ body {
   gap: 10px;
 }
 .section-header .icon { font-size: 20px; }
-.section-body { padding: 24px; }
+.section-body { padding: 28px 32px; }
+
+.property-card-body { padding: 28px 32px; }
 
 /* フォーム要素 */
 .form-group {
@@ -406,7 +408,7 @@ body {
         <label>メール署名貼付け欄</label>
         <button type="button" class="parse-btn" onclick="parseSignature()">署名から自動入力</button>
         <textarea id="signatureField" placeholder="メール文末の署名をここに貼り付けてください。&#10;「署名から自動入力」ボタンで下記項目を自動取得します。&#10;&#10;例：&#10;━━━━━━━━━━━━━━━━━━━━━━━━━━━━━&#10;株式会社○○○○&#10;営業部　山田太郎&#10;TEL: 03-1234-5678&#10;E-mail: yamada@example.co.jp&#10;━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"></textarea>
-        <div class="hint">※この欄にメールの文末の署名を貼り付けることで、下記の入力者情報を自動取得できます</div>
+        <div class="hint">※認識できない内容もあるため「署名から自動入力」を押した後に空欄部分を埋めてください</div>
       </div>
 
       <div class="form-group">
@@ -529,8 +531,8 @@ body {
 
       <!-- 備考 -->
       <div class="form-group">
-        <label>調査にあたっての備考および注意点</label>
-        <textarea id="propertyNote" placeholder="例：共用部のみ調査希望、高所作業あり 等"></textarea>
+        <label>備考および注意点</label>
+        <textarea id="propertyNote"></textarea>
       </div>
 
       <div class="btn-group">
@@ -563,7 +565,7 @@ body {
       <div class="count-badge" id="countBadge">登録物件数: 0</div>
       <p style="color:#666; font-size:14px; margin-bottom:20px;">
         入力内容をご確認の上、送信ボタンを押してください。<br>
-        KNOCK GRIT（office@knock-grit.co.jp）へメールで送信されます。
+        KNOCK GRIT（office@knock-grit.co.jp）へ送信されます。
       </p>
       <div class="btn-group">
         <button type="button" class="btn btn-success" onclick="submitForm()" style="font-size:17px; padding:14px 40px;">
@@ -590,9 +592,17 @@ body {
 <!-- 完了モーダル -->
 <div class="modal-overlay" id="doneModal">
   <div class="modal">
-    <h3 style="color:#27ae60;">✅ 送信準備完了</h3>
-    <p>メールアプリが起動します。<br>内容をご確認の上、送信してください。</p>
+    <h3 style="color:#27ae60;">✅ 送信完了</h3>
+    <p>調査依頼が送信されました。<br>ありがとうございました。</p>
     <button class="btn btn-primary" onclick="closeDoneModal()">閉じる</button>
+  </div>
+</div>
+
+<!-- 送信中オーバーレイ -->
+<div class="modal-overlay" id="sendingModal">
+  <div class="modal">
+    <h3>送信中...</h3>
+    <p>しばらくお待ちください。</p>
   </div>
 </div>
 
@@ -606,18 +616,28 @@ var EXCEL_TEMPLATE_BASE64 = 'UEsDBBQABgAIAAAAIQBi7p1oXgEAAJAEAAATAAgCW0NvbnRlbnR
 
 // ========== テンプレートダウンロード ==========
 function downloadTemplate() {
-  var byteChars = atob(EXCEL_TEMPLATE_BASE64);
-  var byteNumbers = new Array(byteChars.length);
-  for (var i = 0; i < byteChars.length; i++) {
-    byteNumbers[i] = byteChars.charCodeAt(i);
+  try {
+    var byteChars = atob(EXCEL_TEMPLATE_BASE64);
+    var byteNumbers = new Array(byteChars.length);
+    for (var i = 0; i < byteChars.length; i++) {
+      byteNumbers[i] = byteChars.charCodeAt(i);
+    }
+    var byteArray = new Uint8Array(byteNumbers);
+    var blob = new Blob([byteArray], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement('a');
+    link.href = url;
+    link.download = 'お見積り依頼フォーム.xlsx';
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    setTimeout(function() {
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }, 100);
+  } catch (err) {
+    alert('テンプレートのダウンロードに失敗しました。\nエラー: ' + err.message);
   }
-  var byteArray = new Uint8Array(byteNumbers);
-  var blob = new Blob([byteArray], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  var link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = 'お見積り依頼フォーム.xlsx';
-  link.click();
-  URL.revokeObjectURL(link.href);
 }
 
 // ========== アップロードエリア表示 ==========
@@ -999,13 +1019,42 @@ function executeSend() {
   });
 
   var subject = '【調査依頼】' + company + '　' + person + '様（' + properties.length + '件）';
-  var mailto = 'mailto:office@knock-grit.co.jp?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
 
-  window.location.href = mailto;
+  // 送信中表示
+  document.getElementById('sendingModal').classList.add('active');
 
-  setTimeout(function() {
-    document.getElementById('doneModal').classList.add('active');
-  }, 500);
+  // Web3Forms経由で送信
+  var formData = {
+    access_key: '7889d92c-d035-4b8f-ab55-ab3193d05601',
+    subject: subject,
+    from_name: person + '（' + company + '）',
+    replyto: email,
+    message: body,
+    company: company,
+    name: person,
+    phone: phone,
+    email: email,
+    property_count: properties.length + '件'
+  };
+
+  fetch('https://api.web3forms.com/submit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+    body: JSON.stringify(formData)
+  })
+  .then(function(response) { return response.json(); })
+  .then(function(data) {
+    document.getElementById('sendingModal').classList.remove('active');
+    if (data.success) {
+      document.getElementById('doneModal').classList.add('active');
+    } else {
+      alert('送信に失敗しました。時間をおいて再度お試しください。\n\nエラー: ' + (data.message || '不明なエラー'));
+    }
+  })
+  .catch(function(err) {
+    document.getElementById('sendingModal').classList.remove('active');
+    alert('送信に失敗しました。ネットワーク接続をご確認ください。\n\nエラー: ' + err.message);
+  });
 }
 
 // ========== ユーティリティ ==========
